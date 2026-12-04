@@ -1,0 +1,9 @@
+{
+  "name": "upzone-comprovantes",
+  "version": "1.0.0",
+  "private": true,
+  "dependencies": {
+    "gifuct-js": "^2.1.2",
+    "gifenc": "^1.0.3"
+  }
+}

@@ -1,78 +1,63 @@
 
 const CHANNEL_ID = "1551431646086168647";
+const GIF_FILE = "/upzone_venda_animada-1.gif";
 
 export default {
   async fetch(request, env) {
-    const cors = {
-      "Content-Type": "application/json",
-    };
-
     if (request.method !== "POST") {
-      return Response.json(
-        { error: "Use POST." },
-        { status: 405, headers: cors }
-      );
+      return Response.json({
+        success: false,
+        error: "Use POST."
+      }, { status: 405 });
     }
 
-    const key = request.headers.get("Authorization");
-
-    if (key !== env.WORKER_KEY) {
-      return Response.json(
-        { error: "Acesso não autorizado." },
-        { status: 401, headers: cors }
-      );
+    if (request.headers.get("Authorization") !== env.WORKER_KEY) {
+      return Response.json({
+        success: false,
+        error: "Acesso não autorizado."
+      }, { status: 401 });
     }
 
     try {
       const data = await request.json();
 
-      const {
-        cliente,
-        produto,
-        dias,
-        valor
-      } = data;
+      const { cliente, produto, dias, valor } = data;
 
       if (!cliente || !produto || !dias || !valor) {
-        return Response.json(
-          { error: "Dados da compra incompletos." },
-          { status: 400, headers: cors }
-        );
+        return Response.json({
+          success: false,
+          error: "Dados da compra incompletos."
+        }, { status: 400 });
       }
 
-      const gif = await env.ASSETS.fetch(
-        new Request(new URL("/modelo.gif", request.url))
+      if (!env.DISCORD_TOKEN || !env.ASSETS) {
+        throw new Error("Configure DISCORD_TOKEN e ASSETS.");
+      }
+
+      const gifResponse = await env.ASSETS.fetch(
+        new Request(new URL(GIF_FILE, request.url))
       );
 
-      if (!gif.ok) {
-        throw new Error("Não foi possível carregar assets/modelo.gif");
+      if (!gifResponse.ok) {
+        throw new Error("GIF não encontrado em assets.");
       }
 
-      const gifBlob = await gif.blob();
+      const gifBlob = await gifResponse.blob();
 
       const form = new FormData();
 
-      form.append(
-        "payload_json",
-        JSON.stringify({
-          content: `<@${cliente}>`,
-          allowed_mentions: {
-            users: [cliente]
-          },
-          attachments: [
-            {
-              id: 0,
-              filename: "upzone-venda.gif"
-            }
-          ]
-        })
-      );
+      form.append("payload_json", JSON.stringify({
+        content: `<@${cliente}>`,
+        allowed_mentions: {
+          users: [String(cliente)]
+        },
+        attachments: [{
+          id: 0,
+          filename: "upzone-venda.gif"
+        }]
+      }));
 
-      form.append(
-        "files[0]",
-        gifBlob,
-        "upzone-venda.gif"
-      );
+      form.append("files[0]", gifBlob, "upzone-venda.gif");
 
       const discord = await fetch(
         `https://discord.com/api/v10/channels/${CHANNEL_ID}/messages`,
@@ -88,23 +73,20 @@ export default {
       const result = await discord.json();
 
       if (!discord.ok) {
-        throw new Error(
-          result.message || "Erro ao enviar mensagem ao Discord."
-        );
+        throw new Error(result.message || "Erro ao enviar para o Discord.");
       }
 
       return Response.json({
         success: true,
-        message: "Comprovante enviado!",
+        message: "GIF enviado!",
         message_id: result.id
-      }, { headers: cors });
+      });
 
     } catch (error) {
       return Response.json({
         success: false,
         error: error.message
-      }, { status: 500, headers: cors });
+      }, { status: 500 });
     }
   }
 };
-
